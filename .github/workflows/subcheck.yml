@@ -1,0 +1,22 @@
+name: SubCheck
+on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ngspice
+        run: sudo apt-get update && sudo apt-get install -y ngspice
+      - name: Run 7485 test
+        run: |
+          python3 subcheck.py | tee run.log
+          grep -q "2048/2048 PASS" run.log
+      - name: Fault injection report
+        run: python3 report.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: subcheck-report
+          path: |
+            report.html
+            results.csv
+            faults.csv
