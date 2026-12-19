@@ -1,40 +1,49 @@
-import bisect, shutil, subprocess
+import bisect, json, shutil, subprocess, sys
 
 T = 100  # ns per test case
+spec_file = sys.argv[1] if len(sys.argv) > 1 else "spec_7485.json"
+spec = json.load(open(spec_file))
+names, outs = spec["inputs"], spec["outputs"]
+V = spec.get("supply", 5.0)
+N = len(names)
+
 exe = shutil.which("ngspice_con") or shutil.which("ngspice")
 if not exe:
     raise SystemExit("ngspice kidaikkala")
 
-cases, expected = [], []
-for n in range(2048):
-    a, b, c = n >> 7, (n >> 3) & 15, n & 7
-    lt, eq, gt = c >> 2 & 1, c >> 1 & 1, c & 1
-    pins = [lt, eq, gt]
-    for i in (3, 2, 1, 0):
-        pins += [a >> i & 1, b >> i & 1]
-    if a != b:  out = (int(a > b), 0, int(a < b))
-    elif eq:    out = (0, 1, 0)
-    else:       out = (int(not lt), 0, int(not gt))
-    cases.append(pins)
-    expected.append(out)
+def expected_for(vals):
+    env = {"__builtins__": {}, "int": int, "abs": abs}
+    env.update(vals)
+    for k, e in spec.get("vars", {}).items():
+        env[k] = eval(e, env)
+    return tuple(int(eval(spec["expected"][o], env)) for o in outs)
 
-net = ["SubCheck 7485", ".include 7485.sub"]
-for p in range(11):
-    net.append(f"V{p} in{p} 0 PWL(0 {5*cases[0][p]}")
+cases, expected = [], []
+for n in range(2 ** N):
+    pins = [(n >> (N - 1 - k)) & 1 for k in range(N)]
+    cases.append(pins)
+    expected.append(expected_for(dict(zip(names, pins))))
+
+net = [f"SubCheck {spec['ic']}", f".include {spec['file']}"]
+for p in range(N):
+    net.append(f"V{p} in{p} 0 PWL(0 {V*cases[0][p]}")
     for i in range(1, len(cases)):
         old, new = cases[i-1][p], cases[i][p]
         if old != new:
-            net.append(f"+ {i*T}n {5*old} {i*T+1}n {5*new}")
+            net.append(f"+ {i*T}n {V*old} {i*T+1}n {V*new}")
     net.append("+ )")
-ins = " ".join(f"in{p}" for p in range(11))
-dins = " ".join(f"d{p}" for p in range(11))
+ins = " ".join(f"in{p}" for p in range(N))
+dins = " ".join(f"d{p}" for p in range(N))
+qs = " ".join(f"q{j}" for j in range(len(outs)))
+os_ = " ".join(f"o{j}" for j in range(len(outs)))
 net += [f"ain [{ins}] [{dins}] adc",
         ".model adc adc_bridge(in_low=0.8 in_high=2.0)",
-        f"x1 {dins} q0 q1 q2 7485",
-        "aout [q0 q1 q2] [o0 o1 o2] dac",
-        ".model dac dac_bridge(out_low=0 out_high=5)",
+        f"x1 {dins} {qs} {spec['subckt']}",
+        f"aout [{qs}] [{os_}] dac",
+        f".model dac dac_bridge(out_low=0 out_high={V})",
         ".control", f"tran 10n {len(cases)*T}n",
-        "wrdata out.txt v(o0) v(o1) v(o2)", "quit", ".endc", ".end"]
+        "wrdata out.txt " + " ".join(f"v(o{j})" for j in range(len(outs))),
+        "quit", ".endc", ".end"]
 open("test.cir", "w").write("\n".join(net))
 
 open("out.txt", "w").close()
@@ -47,9 +56,10 @@ times = [r[0] for r in rows]
 fails = 0
 for i, exp in enumerate(expected):
     r = rows[bisect.bisect_left(times, (i*T + 90) * 1e-9)]
-    got = tuple(int(r[k] > 2.5) for k in (1, 3, 5))
+    got = tuple(int(r[2*j + 1] > V / 2) for j in range(len(outs)))
     if got != exp:
         fails += 1
         if fails <= 10:
-            print("FAIL", cases[i], "expected", exp, "got", got)
+            print("FAIL", dict(zip(names, cases[i])),
+                  "expected", dict(zip(outs, exp)), "got", dict(zip(outs, got)))
 print(f"{len(cases)-fails}/{len(cases)} PASS")
