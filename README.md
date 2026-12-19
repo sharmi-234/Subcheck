@@ -21,6 +21,9 @@ circuit, simulates it, and reports PASS/FAIL for every input case.
 | Fault injection (25 gate-type faults) | 25/25 caught |
 | Faulty 7485 (`d_nor` changed to `d_or`) | 496/2048 PASS, GitHub Actions fails |
 
+Truth table verified against the TI SN74LS85 function table (SDLS123),
+including all cascade-input cases.
+
 
 ## Files
 | File | Purpose |
