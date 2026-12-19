@@ -20,7 +20,7 @@ for name in ["7485.sub", "c_gate.sub"]:
             continue
         gate, old = m.groups()
         with tempfile.TemporaryDirectory() as d:
-            for f in glob.glob("*.sub") + ["subcheck.py"]:
+            for f in glob.glob("*.sub") + glob.glob("*.json") + ["subcheck.py"]:
                 shutil.copy(f, d)
             bad = lines.copy()
             bad[i] = line.replace(old + "(", swap[old] + "(")
