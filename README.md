@@ -21,6 +21,7 @@ circuit, simulates it, and reports PASS/FAIL for every input case.
 | Fault injection (25 gate-type faults) | 25/25 caught |
 | Faulty 7485 (`d_nor` changed to `d_or`) | 496/2048 PASS, GitHub Actions fails |
 
+
 ## Files
 | File | Purpose |
 |---|---|
